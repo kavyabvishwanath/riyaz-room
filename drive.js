@@ -39,13 +39,25 @@
   const q=s=>encodeURIComponent(s);
 
   let folderId=ls.get('riyaz.folderId');
+  // Find the lessons folder. It can be your own "Piano" folder or one someone shared with you;
+  // when there are several, use the one with the most files (an empty folder never wins over Sir's lessons).
+  let checked=false;
   async function folder(){
-    if(folderId)return folderId;
+    if(folderId&&checked)return folderId;
     const name=(CFG.folderName||'Piano').replace(/'/g,"\\'");
-    const r=await (await api(`files?q=${q(`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false`)}&fields=files(id,name)&pageSize=10&orderBy=createdTime`)).json();
-    if(r.files&&r.files.length)folderId=r.files[0].id;
+    const r=await (await api(`files?q=${q(`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false`)}&fields=files(id,name)&pageSize=20&orderBy=createdTime`)).json();
+    const cands=r.files||[];
+    if(cands.length===1)folderId=cands[0].id;
+    else if(cands.length>1){
+      let best=null,most=-1;
+      for(const f of cands){
+        const c=await (await api(`files?q=${q(`'${f.id}' in parents and trashed=false`)}&fields=files(id)&pageSize=200`)).json();
+        const n=(c.files||[]).length;if(n>most){most=n;best=f}
+      }
+      folderId=best.id;
+    }
     else{const c=await (await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:CFG.folderName||'Piano',mimeType:'application/vnd.google-apps.folder'})})).json();folderId=c.id}
-    ls.set('riyaz.folderId',folderId);return folderId;
+    checked=true;ls.set('riyaz.folderId',folderId);return folderId;
   }
 
   async function list(){
