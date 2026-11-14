@@ -41,9 +41,19 @@
   let folderId=ls.get('riyaz.folderId');
   // Find the lessons folder. It can be your own "Piano" folder or one someone shared with you;
   // when there are several, use the one with the most files (an empty folder never wins over Sir's lessons).
-  let checked=false;
+  let checked=false,folderInfo='';
+  // A link like …/riyaz-room/?folder=<Drive folder id> pins the app to that folder (used to share lessons).
+  (function pinFromLink(){
+    const f=new URLSearchParams(location.search).get('folder');
+    if(f&&/^[\w-]{10,}$/.test(f)){ls.set('riyaz.pinnedFolder',f);ls.del('riyaz.folderId');history.replaceState(null,'',appUrl())}
+  })();
   async function folder(){
     if(folderId&&checked)return folderId;
+    const pinned=ls.get('riyaz.pinnedFolder');
+    if(pinned){
+      try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName)`)).json();folderId=m.id;folderInfo=`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
+      catch(e){if(e&&e.code==='needs_reauth')throw e;ls.del('riyaz.pinnedFolder')}
+    }
     const name=(CFG.folderName||'Piano').replace(/'/g,"\\'");
     const r=await (await api(`files?q=${q(`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false`)}&fields=files(id,name)&pageSize=20&orderBy=createdTime`)).json();
     const cands=r.files||[];
@@ -57,7 +67,7 @@
       folderId=best.id;
     }
     else{const c=await (await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:CFG.folderName||'Piano',mimeType:'application/vnd.google-apps.folder'})})).json();folderId=c.id}
-    checked=true;ls.set('riyaz.folderId',folderId);return folderId;
+    folderInfo=CFG.folderName||'Piano';checked=true;ls.set('riyaz.folderId',folderId);return folderId;
   }
 
   async function list(){
@@ -95,5 +105,5 @@
     const r=await upload('riyaz-state.json',body,'application/json','appDataFolder');stateId=r.id;
   }
 
-  window.RiyazDrive={configured,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder};
+  window.RiyazDrive={configured,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder,folderInfo:()=>folderInfo};
 })();

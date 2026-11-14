@@ -772,7 +772,7 @@ textarea{min-height:72px;resize:vertical}
       driveFiles=await listDrive();
       try{localStorage.setItem('riyaz.drive',JSON.stringify(driveFiles))}catch(e){}
       rebuild();
-      st('Synced with Google Drive · '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),'ok');
+      st(`Synced with ${(D.folderInfo&&D.folderInfo())||'Google Drive'} · ${driveFiles.length} files · `+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),'ok');
       const newest=items.reduce((m,i)=>i.added>m?i.added:m,'');
       if(!ls.get('riyaz.seen',''))ls.set('riyaz.seen',newest);else setTimeout(()=>ls.set('riyaz.seen',newest),60000);
       // retry backups that didn't make it, then keep recordings ready offline
