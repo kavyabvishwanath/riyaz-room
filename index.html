@@ -189,6 +189,7 @@ textarea{min-height:72px;resize:vertical}
   </header>
   <input type="file" id="pick" multiple hidden>
 
+  <div class="connect" id="errbox" hidden><strong id="errtitle">Something went wrong</strong><p id="errtext"></p><button class="primary" id="errbtn" hidden>Connect Google Drive</button></div>
   <div class="connect" id="connect" hidden><strong>Connect Google Drive</strong><p id="ctext"></p><button class="primary" id="cbtn">Connect Google Drive</button></div>
   <button class="primary" id="playall">▶ Play all songs</button>
   <div class="progress" id="prog" hidden><div id="ptext">Importing…</div><div class="pbar"><i id="pfill"></i></div></div>
@@ -458,6 +459,7 @@ textarea{min-height:72px;resize:vertical}
     for(const l of lines){if(/^image labels/i.test(l))break;const pm=l.match(/^part\s*(\d+)$/i);if(pm){part=pm[1];continue}
       if(/learn\s*piano|www\.|^scale\s*:|^note\s*:|fingering method|\|\||^\[|^\d+\s*[.)]|practice|^repeat|^points to note/i.test(l))continue;
       if(/^[A-G](#|b)?m?(\s*:.*)?$/.test(l))continue;
+      if(/:\s*$/.test(l)||/^[A-G]{2,}\b/.test(l)||/^((Sa|Re|Ri|Ga|Ma|Pa|Da|Dha|Ne|Ni)\b[\s,;]*)+$/i.test(l))continue;
       if(l.replace(/[^A-Za-z]/g,'').length<4)continue;cand.push(l)}
     let title=cand[0]||'';if(title&&title===title.toUpperCase())title=title.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
     return title?title+(part?' · Part '+part:''):''}
@@ -466,6 +468,7 @@ textarea{min-height:72px;resize:vertical}
     if(reading||!mcp)return;reading=true;
     try{
       const known=ls.get('riyaz.ptitles',{});
+      for(const k of Object.keys(known))if(/:\s*$|^[A-G]{2,}\b/.test(known[k]||''))delete known[k];
       for(const p of items.filter(i=>i.kind==='photo'&&i.driveId&&!(i.key in known)&&!SEED[i.name])){
         try{const r=await mcp.callTool(SERVER,'read_file_content',{fileId:p.driveId});known[p.key]=parseTitle((r.payload||{}).fileContent||'');ls.set('riyaz.ptitles',known);render();if(queue[qi])paintNow()}
         catch(e){if(e&&e.code==='not_in_manifest')break}
@@ -781,7 +784,7 @@ textarea{min-height:72px;resize:vertical}
       for(const it of items.filter(i=>i.kind==='audio'&&i.driveId&&i.size<15*1048576)){if(!(await getBlob(it.key)))await blobFor(it).catch(()=>{})}
     }catch(e){
       const code=e&&e.code;
-      if(code==='needs_reauth'){mcp=null;st('Google sign-in expired.','bad');showConnect()}else st('Couldn’t reach Google Drive. Showing what’s saved on this phone.','bad');
+      if(code==='needs_reauth'){mcp=null;st('Google sign-in expired.','bad');showConnect()}else{st('Couldn’t load from Google Drive.','bad');showError(e)}
     }
     $('refresh').disabled=false;
   }
@@ -794,6 +797,14 @@ textarea{min-height:72px;resize:vertical}
     else{$('ctext').textContent='Connect your Google Drive so Sir’s notes and recordings load here and new imports are backed up to your Piano folder.';$('cbtn').hidden=false}
   }
   $('cbtn').onclick=()=>D.signIn();
+  $('errbtn').onclick=()=>D.signIn();
+  function showError(e){
+    const code=e&&e.code;let t='Couldn’t load your lessons',m=(e&&e.message)||'Google Drive didn’t respond.',btn=false;
+    if(code==='needs_drive'){t='Google Drive access is off';m='When Google asks for permission, tick the box for Google Drive (“See, edit, create and delete all of your Google Drive files”), then continue.';btn=true}
+    else if(code==='no_folder'){t='No access to the Piano folder';m='The Google account you signed in with can’t see Kavya’s Piano folder. Sign in with the account the folder was shared with, or ask Kavya to share it with this account.';btn=true}
+    else if(code==='needs_reauth'){t='Signed out of Google Drive';m='Tap below to connect again.';btn=true}
+    $('errtitle').textContent=t;$('errtext').textContent=m;$('errbtn').hidden=!btn;$('errbox').hidden=false;$('connect').hidden=true;
+  }
   $('signout').onclick=()=>{D.signOut();mcp=null;st('Signed out of Google Drive.','bad');showConnect()};
   driveFiles=ls.get('riyaz.drive',[]);
   rebuild();
@@ -801,9 +812,10 @@ textarea{min-height:72px;resize:vertical}
   openDB().then(async d=>{idb=d;localItems=(await iget('meta','local'))||[];rebuild();
     if(!D.configured()){st('Google Drive isn’t set up yet.','bad');showConnect('setup');return}
     if(!D.token()){st('Not connected to Google Drive.','bad');showConnect();return}
+    if(D.missingDrive()){st('Google Drive access is off.','bad');showError({code:'needs_drive'});return}
     st('Opening Google Drive…');
-    try{FOLDER=await D.folder()}catch(e){if(e&&e.code==='needs_reauth'){st('Google sign-in expired.','bad');showConnect();return}st('Couldn’t reach Google Drive. Showing what’s saved on this phone.','bad');return}
-    mcp=driveShim;$('connect').hidden=true;connectState();refresh();
+    try{FOLDER=await D.folder()}catch(e){if(e&&e.code==='needs_reauth'){st('Google sign-in expired.','bad');showConnect();return}st('Couldn’t load from Google Drive.','bad');showError(e);return}
+    mcp=driveShim;$('connect').hidden=true;$('errbox').hidden=true;connectState();refresh();
   });
 })();
 </script>

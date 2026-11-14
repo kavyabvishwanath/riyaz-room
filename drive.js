@@ -13,17 +13,21 @@
   (function captureToken(){
     if(!location.hash.includes('access_token='))return;
     const p=new URLSearchParams(location.hash.slice(1));
-    const t=p.get('access_token'),exp=+p.get('expires_in')||3600;
-    if(t)ls.set(TK,{t,exp:Date.now()+(exp-60)*1000});
+    const t=p.get('access_token'),exp=+p.get('expires_in')||3600,scope=p.get('scope')||'';
+    if(t)ls.set(TK,{t,exp:Date.now()+(exp-60)*1000,scope});
     history.replaceState(null,'',appUrl());
   })();
 
   const token=()=>{const v=ls.get(TK);return v&&v.exp>Date.now()?v.t:null};
+  // Google lets people untick the Drive box on its consent screen; then sign-in "works" but nothing loads.
+  const missingDrive=()=>{const v=ls.get(TK);return !!(v&&v.scope&&!/auth\/drive(\s|$)/.test(v.scope))};
   const configured=()=>!!CFG.clientId&&!/YOUR_CLIENT_ID/.test(CFG.clientId);
   function signIn(){
     if(!configured())return;
     const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    u.search=new URLSearchParams({client_id:CFG.clientId,redirect_uri:appUrl(),response_type:'token',scope:SCOPES,include_granted_scopes:'true'}).toString();
+    const params={client_id:CFG.clientId,redirect_uri:appUrl(),response_type:'token',scope:SCOPES,include_granted_scopes:'true'};
+    if(missingDrive())params.prompt='consent';
+    u.search=new URLSearchParams(params).toString();
     location.href=u.toString();
   }
   function signOut(){const t=ls.get(TK);ls.del(TK);if(t&&t.t)fetch('https://oauth2.googleapis.com/revoke?token='+encodeURIComponent(t.t),{method:'POST'}).catch(()=>{})}
@@ -33,6 +37,8 @@
     let r;try{r=await fetch(url.startsWith('http')?url:API+url,{...opts,headers:{Authorization:'Bearer '+t,...(opts.headers||{})}})}
     catch(e){throw{code:'server_unavailable',message:'No connection to Google Drive.'}}
     if(r.status===401){ls.del(TK);throw{code:'needs_reauth',message:'Sign in to Google Drive again.'}}
+    if(r.status===403){let m='';try{m=(await r.clone().json()).error.message}catch(e){}if(/insufficient|scope/i.test(m)){const v=ls.get(TK);if(v){v.scope='none';ls.set(TK,v)}throw{code:'needs_drive',message:'Google Drive access wasn’t allowed.'}}}
+    if(r.status===404&&/files\/[\w-]+\?fields=id,name,owners/.test(url))throw{code:'no_folder',message:'This Google account can’t see the shared Piano folder.'};
     if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}throw{code:'tool_error',status:r.status,message:m||('Google Drive error '+r.status)}}
     return r;
   }
@@ -52,7 +58,7 @@
     const pinned=ls.get('riyaz.pinnedFolder')||CFG.folderId;
     if(pinned){
       try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName)`)).json();folderId=m.id;folderInfo=`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
-      catch(e){if(e&&e.code==='needs_reauth')throw e;ls.del('riyaz.pinnedFolder')}
+      catch(e){if(e&&(e.code==='needs_reauth'||e.code==='needs_drive'||e.code==='no_folder'))throw e;}
     }
     const name=(CFG.folderName||'Piano').replace(/'/g,"\\'");
     const r=await (await api(`files?q=${q(`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false`)}&fields=files(id,name)&pageSize=20&orderBy=createdTime`)).json();
@@ -105,5 +111,5 @@
     const r=await upload('riyaz-state.json',body,'application/json','appDataFolder');stateId=r.id;
   }
 
-  window.RiyazDrive={configured,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder,folderInfo:()=>folderInfo};
+  window.RiyazDrive={configured,missingDrive,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder,folderInfo:()=>folderInfo};
 })();
