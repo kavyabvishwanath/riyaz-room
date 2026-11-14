@@ -49,7 +49,7 @@
   })();
   async function folder(){
     if(folderId&&checked)return folderId;
-    const pinned=ls.get('riyaz.pinnedFolder');
+    const pinned=ls.get('riyaz.pinnedFolder')||CFG.folderId;
     if(pinned){
       try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName)`)).json();folderId=m.id;folderInfo=`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
       catch(e){if(e&&e.code==='needs_reauth')throw e;ls.del('riyaz.pinnedFolder')}
