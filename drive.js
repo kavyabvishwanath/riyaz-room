@@ -57,7 +57,7 @@
     if(folderId&&checked)return folderId;
     const pinned=ls.get('riyaz.pinnedFolder')||CFG.folderId;
     if(pinned){
-      try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName)`)).json();folderId=m.id;folderInfo=`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
+      try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName),ownedByMe,description`)).json();folderId=m.id;isOwner=!!m.ownedByMe;manifestId=((m.description||'').match(MAN_RE)||[])[1]||'';folderDesc=m.description||'';folderInfo=isOwner?m.name:`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
       catch(e){if(e&&(e.code==='needs_reauth'||e.code==='needs_drive'||e.code==='no_folder'))throw e;}
     }
     const name=(CFG.folderName||'Piano').replace(/'/g,"\\'");
@@ -73,11 +73,36 @@
       folderId=best.id;
     }
     else{const c=await (await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:CFG.folderName||'Piano',mimeType:'application/vnd.google-apps.folder'})})).json();folderId=c.id}
-    folderInfo=CFG.folderName||'Piano';checked=true;ls.set('riyaz.folderId',folderId);return folderId;
+    folderInfo=CFG.folderName||'Piano';isOwner=true;checked=true;ls.set('riyaz.folderId',folderId);return folderId;
+  }
+
+  // Google doesn't show a shared folder's contents to the people it's shared with (they get an empty list),
+  // but they can open each file by its ID. So the owner's app keeps a lesson index (riyaz-index.json) in the
+  // folder, and its ID in the folder's description; everyone else reads the index instead of listing.
+  const MAN_RE=/riyaz-index:([\w-]{10,})/;
+  let isOwner=false,manifestId='',folderDesc='';
+  async function readIndex(){
+    if(!manifestId)throw{code:'no_index',message:'Kavya’s app hasn’t shared the lesson list yet.'};
+    const m=await (await api(`files/${manifestId}?alt=media`)).json();
+    return m.files||[];
+  }
+  async function publishIndex(files){
+    if(!isOwner)return;
+    const id=await folder();
+    const body=new Blob([JSON.stringify({updated:new Date().toISOString(),files:files.filter(f=>f.title!=='riyaz-index.json')})],{type:'application/json'});
+    if(manifestId){
+      try{await api(UP+`files/${manifestId}?uploadType=media`,{method:'PATCH',body});return}
+      catch(e){if(!(e&&e.status===404))throw e}
+    }
+    const r=await upload('riyaz-index.json',body,'application/json',id);manifestId=r.id;
+    folderDesc=(folderDesc.replace(MAN_RE,'').trim()+`\nriyaz-index:${manifestId} (Riyaz Room lesson list, please keep)`).trim();
+    await api(`files/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({description:folderDesc})});
   }
 
   async function list(){
-    const id=await folder();let files=[],page='';
+    const id=await folder();
+    if(!isOwner&&manifestId)return readIndex();
+    let files=[],page='';
     for(let i=0;i<20;i++){
       const r=await (await api(`files?q=${q(`'${id}' in parents and trashed=false`)}&fields=nextPageToken,files(id,name,mimeType,size,createdTime,webViewLink)&pageSize=1000${page?'&pageToken='+q(page):''}`)).json();
       files=files.concat((r.files||[]).map(f=>({id:f.id,title:f.name,mimeType:f.mimeType,fileSize:f.size||'0',createdTime:f.createdTime,viewUrl:f.webViewLink})));
@@ -111,5 +136,5 @@
     const r=await upload('riyaz-state.json',body,'application/json','appDataFolder');stateId=r.id;
   }
 
-  window.RiyazDrive={configured,missingDrive,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder,folderInfo:()=>folderInfo};
+  window.RiyazDrive={configured,missingDrive,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder,folderInfo:()=>folderInfo,isOwner:()=>isOwner,hasIndex:()=>!!manifestId,publishIndex};
 })();
