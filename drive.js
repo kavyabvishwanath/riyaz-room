@@ -57,7 +57,7 @@
     if(folderId&&checked)return folderId;
     const pinned=ls.get('riyaz.pinnedFolder')||CFG.folderId;
     if(pinned){
-      try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName),ownedByMe,description`)).json();folderId=m.id;isOwner=!!m.ownedByMe;manifestId=((m.description||'').match(MAN_RE)||[])[1]||'';folderDesc=m.description||'';folderInfo=isOwner?m.name:`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
+      try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName),ownedByMe,description`)).json();folderId=m.id;isOwner=!!m.ownedByMe;manifestId=((m.description||'').match(MAN_RE)||[])[1]||CFG.indexId||'';folderDesc=m.description||'';folderInfo=isOwner?m.name:`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
       catch(e){if(e&&(e.code==='needs_reauth'||e.code==='needs_drive'||e.code==='no_folder'))throw e;}
     }
     const name=(CFG.folderName||'Piano').replace(/'/g,"\\'");
