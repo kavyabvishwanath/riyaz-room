@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. Recordings and photos are cached by the app in IndexedDB.
-const CACHE = 'riyaz-v8';
+const CACHE = 'riyaz-v9';
 const SHELL = ['./', './index.html', './config.js', './drive.js', './manifest.webmanifest',
   './vendor/jszip.min.js', './vendor/ogg-opus-decoder.min.js', './icon-192.png', './apple-touch-icon.png'];
 

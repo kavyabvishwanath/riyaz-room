@@ -55,13 +55,14 @@
   })();
   async function folder(){
     if(folderId&&checked)return folderId;
-    const pinned=ls.get('riyaz.pinnedFolder')||CFG.folderId;
+    const own=ls.get('riyaz.source')==='mine';
+    const pinned=own?'':(ls.get('riyaz.pinnedFolder')||CFG.folderId);
     if(pinned){
-      try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName),ownedByMe,description`)).json();folderId=m.id;isOwner=!!m.ownedByMe;manifestId=((m.description||'').match(MAN_RE)||[])[1]||CFG.indexId||'';folderDesc=m.description||'';folderInfo=isOwner?m.name:`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
-      catch(e){if(e&&(e.code==='needs_reauth'||e.code==='needs_drive'||e.code==='no_folder'))throw e;}
+      try{const m=await (await api(`files/${pinned}?fields=id,name,owners(displayName),ownedByMe,description`)).json();folderId=m.id;isOwner=!!m.ownedByMe;manifestId=((m.description||'').match(MAN_RE)||[])[1]||(m.id===CFG.folderId&&CFG.indexId)||'';folderDesc=m.description||'';folderInfo=isOwner?m.name:`${m.name} (shared by ${((m.owners||[])[0]||{}).displayName||'owner'})`;checked=true;ls.set('riyaz.folderId',folderId);return folderId}
+      catch(e){if(e&&(e.code==='needs_reauth'||e.code==='needs_drive'||e.code==='no_folder'))throw e;if(ls.get('riyaz.pinnedFolder'))throw{code:'no_folder',message:'This Google account can’t open that folder.'}}
     }
     const name=(CFG.folderName||'Piano').replace(/'/g,"\\'");
-    const r=await (await api(`files?q=${q(`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false`)}&fields=files(id,name)&pageSize=20&orderBy=createdTime`)).json();
+    const r=await (await api(`files?q=${q(`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false${own?" and 'me' in owners":''}`)}&fields=files(id,name)&pageSize=20&orderBy=createdTime`)).json();
     const cands=r.files||[];
     if(cands.length===1)folderId=cands[0].id;
     else if(cands.length>1){
@@ -73,8 +74,18 @@
       folderId=best.id;
     }
     else{const c=await (await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:CFG.folderName||'Piano',mimeType:'application/vnd.google-apps.folder'})})).json();folderId=c.id}
-    folderInfo=CFG.folderName||'Piano';isOwner=true;checked=true;ls.set('riyaz.folderId',folderId);return folderId;
+    try{const m=await (await api(`files/${folderId}?fields=description,ownedByMe`)).json();folderDesc=m.description||'';manifestId=((folderDesc).match(MAN_RE)||[])[1]||'';isOwner=m.ownedByMe!==false}catch(e){isOwner=true}
+    folderInfo=(CFG.folderName||'Piano')+(own?' (your Drive)':'');checked=true;ls.set('riyaz.folderId',folderId);return folderId;
   }
+  // Which folder to use: Kavya's lessons (default), your own Piano folder, or a folder link someone shared with you.
+  function folderIdFromLink(t){t=(t||'').trim();const m=t.match(/folders\/([\w-]{10,})/)||t.match(/[?&]id=([\w-]{10,})/)||t.match(/^([\w-]{20,})$/);return m?m[1]:''}
+  function useSource(kind,link){
+    if(kind==='link'){const id=folderIdFromLink(link);if(!id)return false;ls.set('riyaz.pinnedFolder',id);ls.del('riyaz.source')}
+    else if(kind==='mine'){ls.del('riyaz.pinnedFolder');ls.set('riyaz.source','mine')}
+    else{ls.del('riyaz.pinnedFolder');ls.del('riyaz.source')}
+    ls.del('riyaz.folderId');ls.del('riyaz.drive');folderId=null;checked=false;manifestId='';return true;
+  }
+  const source=()=>ls.get('riyaz.source')==='mine'?'mine':ls.get('riyaz.pinnedFolder')&&ls.get('riyaz.pinnedFolder')!==CFG.folderId?'link':'default';
 
   // Google doesn't show a shared folder's contents to the people it's shared with (they get an empty list),
   // but they can open each file by its ID. So the owner's app keeps a lesson index (riyaz-index.json) in the
@@ -82,7 +93,7 @@
   const MAN_RE=/riyaz-index:([\w-]{10,})/;
   let isOwner=false,manifestId='',folderDesc='';
   async function readIndex(){
-    if(!manifestId)throw{code:'no_index',message:'Kavya’s app hasn’t shared the lesson list yet.'};
+    if(!manifestId)throw{code:'no_index',message:'The folder owner’s app hasn’t shared the lesson list yet.'};
     const m=await (await api(`files/${manifestId}?alt=media`)).json();
     return m.files||[];
   }
@@ -108,6 +119,7 @@
       files=files.concat((r.files||[]).map(f=>({id:f.id,title:f.name,mimeType:f.mimeType,fileSize:f.size||'0',createdTime:f.createdTime,viewUrl:f.webViewLink})));
       page=r.nextPageToken;if(!page)break;
     }
+    if(!files.length&&!isOwner)return readIndex(); // someone else's folder: Google hides its contents from us
     return files;
   }
   async function blob(id){return (await api(`files/${id}?alt=media`)).blob()}
@@ -136,5 +148,5 @@
     const r=await upload('riyaz-state.json',body,'application/json','appDataFolder');stateId=r.id;
   }
 
-  window.RiyazDrive={configured,missingDrive,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder,folderInfo:()=>folderInfo,isOwner:()=>isOwner,hasIndex:()=>!!manifestId,publishIndex};
+  window.RiyazDrive={configured,missingDrive,token,signIn,signOut,list,blob,upload,readText,loadState,saveState,folder,folderInfo:()=>folderInfo,isOwner:()=>isOwner,hasIndex:()=>!!manifestId,publishIndex,useSource,source,folderIdFromLink};
 })();

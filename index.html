@@ -40,6 +40,7 @@ img{max-width:100%}
 .burger{font-size:1.3rem;min-width:44px;padding:0 12px;position:relative}
 .mdot{position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .menu{position:absolute;right:0;top:calc(100% + 6px);z-index:12;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px;width:min(260px,calc(100vw - 32px));display:flex;flex-direction:column}
+#folderbox{display:flex;flex-direction:column;gap:8px}#folderbox input{font:inherit;padding:10px;border-radius:8px;border:1px solid #ccc}.fhint{font-size:13px;opacity:.75;margin:0}.fhint.bad{color:#b3261e;opacity:1}
 .mi{border:0;border-radius:8px;background:none;justify-content:flex-start;text-align:left;font-weight:600;width:100%;box-sizing:border-box;padding:10px 12px;min-height:44px;display:flex;align-items:center;cursor:pointer}
 .mi:hover{background:var(--bg)}
 .menu .status{padding:8px 12px 6px;border-top:1px solid var(--line);margin-top:4px;font-size:.8rem}
@@ -182,6 +183,7 @@ textarea{min-height:72px;resize:vertical}
       <div class="menu" id="menu" hidden>
         <label class="mi" for="pick">Import from WhatsApp</label>
         <button class="mi" id="refresh">Check Drive</button>
+        <button class="mi" id="folderbtn">Lessons folder…</button>
         <button class="mi" id="signout">Sign out of Google Drive</button>
         <div class="status" id="status"><span class="dot" id="sdot"></span><span id="stext">Loading…</span></div>
       </div>
@@ -189,6 +191,18 @@ textarea{min-height:72px;resize:vertical}
   </header>
   <input type="file" id="pick" multiple hidden>
 
+  <div class="connect" id="folderbox" hidden>
+    <strong>Where should lessons come from?</strong>
+    <p id="foldernow"></p>
+    <button class="primary" id="srcdefault">Kavya’s lessons</button>
+    <button class="primary" id="srcmine">My own Google Drive</button>
+    <p class="fhint">Uses a folder named <b>Piano</b> in your Drive (made for you if you don’t have one). Imports from WhatsApp are saved there.</p>
+    <label class="fhint" for="srclink">Or paste a Google Drive folder link someone shared with you:</label>
+    <input id="srclink" type="url" inputmode="url" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off">
+    <button class="primary" id="srclinkbtn">Use this folder</button>
+    <p class="fhint bad" id="srcerr" hidden>That doesn’t look like a Google Drive folder link.</p>
+    <button id="srccancel">Cancel</button>
+  </div>
   <div class="connect" id="errbox" hidden><strong id="errtitle">Something went wrong</strong><p id="errtext"></p><button class="primary" id="errbtn" hidden>Connect Google Drive</button></div>
   <div class="connect" id="connect" hidden><strong>Connect Google Drive</strong><p id="ctext"></p><button class="primary" id="cbtn">Connect Google Drive</button></div>
   <button class="primary" id="playall">▶ Play all songs</button>
@@ -796,7 +810,7 @@ textarea{min-height:72px;resize:vertical}
     }catch(e){
       const code=e&&e.code;
       if(code==='needs_reauth'){mcp=null;st('Google sign-in expired.','bad');showConnect()}
-      else if(code==='no_index'){st('Waiting for Kavya to open Riyaz Room once so the lesson list is shared.','bad')}else{st('Couldn’t load from Google Drive.','bad');showError(e)}
+      else if(code==='no_index'){st('Waiting for the folder owner to open Riyaz Room once so the lesson list is shared.','bad')}else{st('Couldn’t load from Google Drive.','bad');showError(e)}
     }
     $('refresh').disabled=false;
   }
@@ -813,10 +827,18 @@ textarea{min-height:72px;resize:vertical}
   function showError(e){
     const code=e&&e.code;let t='Couldn’t load your lessons',m=(e&&e.message)||'Google Drive didn’t respond.',btn=false;
     if(code==='needs_drive'){t='Google Drive access is off';m='When Google asks for permission, tick the box for Google Drive (“See, edit, create and delete all of your Google Drive files”), then continue.';btn=true}
-    else if(code==='no_folder'){t='No access to the Piano folder';m='The Google account you signed in with can’t see Kavya’s Piano folder. Sign in with the account the folder was shared with, or ask Kavya to share it with this account.';btn=true}
+    else if(code==='no_folder'){t='No access to the Piano folder';m='The Google account you signed in with can’t open this lessons folder. Sign in with the account it was shared with, ask the owner to share it with this account, or use ☰ → Lessons folder… to pick your own Google Drive.';btn=true}
     else if(code==='needs_reauth'){t='Signed out of Google Drive';m='Tap below to connect again.';btn=true}
     $('errtitle').textContent=t;$('errtext').textContent=m;$('errbtn').hidden=!btn;$('errbox').hidden=false;$('connect').hidden=true;
   }
+  // ---------- choose the lessons folder ----------
+  const SRC_LABEL={default:'Now: Kavya’s lessons.',mine:'Now: the Piano folder in your own Google Drive.',link:'Now: a folder someone shared with you.'};
+  $('folderbtn').onclick=()=>{$('menu').hidden=true;$('menubtn').setAttribute('aria-expanded','false');$('foldernow').textContent=SRC_LABEL[D.source()];$('srcerr').hidden=true;$('folderbox').hidden=false;$('folderbox').scrollIntoView({behavior:'smooth'})};
+  $('srccancel').onclick=()=>{$('folderbox').hidden=true};
+  const switchTo=(kind,link)=>{if(!D.useSource(kind,link)){$('srcerr').hidden=false;return}try{localStorage.removeItem('riyaz.drive')}catch(e){}location.reload()};
+  $('srcdefault').onclick=()=>switchTo('default');
+  $('srcmine').onclick=()=>switchTo('mine');
+  $('srclinkbtn').onclick=()=>switchTo('link',$('srclink').value);
   $('signout').onclick=()=>{D.signOut();mcp=null;st('Signed out of Google Drive.','bad');showConnect()};
   driveFiles=ls.get('riyaz.drive',[]);
   rebuild();

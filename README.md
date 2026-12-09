@@ -55,5 +55,6 @@ In [Google Cloud Console](https://console.cloud.google.com/):
 
 - Google's sign-in for apps without a server lasts about an hour. After that the app shows **Connect Google Drive** again; it's one tap, no password. Songs already opened play offline without signing in.
 - Song titles are read with Google Drive's text recognition (the app briefly makes a Google Doc copy of each new note photo and deletes it).
-- To change the Drive folder, edit `folderName` in `config.js`.
+- **☰ → Lessons folder…** switches between Kavya’s lessons (the default), your own Google Drive (a folder named **Piano**, made if missing), or a folder link someone shared with you. A shared folder works once its owner has opened Riyaz Room, which saves `riyaz-index.json` (the lesson list) in it; please don’t delete that file.
+- New people must be added as test users in Google Cloud (Google Auth Platform → Audience → Test users) before they can connect Google Drive.
 - After you update files on GitHub, reopen the app twice to pick up the new version.
