@@ -738,8 +738,21 @@ textarea{min-height:72px;resize:vertical}
 
   // ---------- import ----------
   function prog(on,t,f){$('prog').hidden=!on;if(t)$('ptext').textContent=t;if(f!=null)$('pfill').style.width=Math.round(f*100)+'%'}
-  $('pick').onchange=async e=>{
-    const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  $('pick').onchange=e=>{const files=[...e.target.files];e.target.value='';importFiles(files)};
+  // Files sent from Android's Share menu (WhatsApp → Share → Riyaz Room) arrive through the service worker.
+  async function takeShared(){
+    if(!/[?&]shared=1/.test(location.search))return;
+    history.replaceState(null,'',location.pathname);
+    let files=[];
+    try{const c=await caches.open('riyaz-share');
+      for(const req of await c.keys()){const r=await c.match(req);const b=await r.blob();
+        files.push(new File([b],decodeURIComponent(r.headers.get('X-Name')||'shared'),{type:b.type}));await c.delete(req)}
+    }catch(e){}
+    if(files.length)await importFiles(files);
+    else{prog(true,'Nothing came through from the Share menu. Try again, or use ☰ → Import from WhatsApp.',0);setTimeout(()=>prog(false),6000)}
+  }
+  async function importFiles(files){
+    if(!files.length)return;
     prog(true,'Reading your WhatsApp export…',0);
     const found=[];let notes={};
     try{
@@ -773,7 +786,7 @@ textarea{min-height:72px;resize:vertical}
     await backup(todo);
   };
   async function backup(list){
-    if(!mcp){prog(true,'Saved on this phone. Connect Google Drive to back it up.',1);setTimeout(()=>prog(false),6000);return}
+    if(!mcp){prog(true,D.token()?'Saved on this phone. Backing up to Google Drive as soon as it connects.':'Saved on this phone. Connect Google Drive to back it up.',1);setTimeout(()=>prog(false),6000);return}
     let done=0,failed=0,skipped=0;
     for(const it of list){
       prog(true,`Backing up to Google Drive · ${done+1} of ${list.length}`,done/list.length);
@@ -844,6 +857,7 @@ textarea{min-height:72px;resize:vertical}
   rebuild();
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   openDB().then(async d=>{idb=d;localItems=(await iget('meta','local'))||[];rebuild();
+    await takeShared();
     if(!D.configured()){st('Google Drive isn’t set up yet.','bad');showConnect('setup');return}
     if(!D.token()){st('Not connected to Google Drive.','bad');showConnect();return}
     if(D.missingDrive()){st('Google Drive access is off.','bad');showError({code:'needs_drive'});return}

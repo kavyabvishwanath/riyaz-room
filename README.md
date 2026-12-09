@@ -47,6 +47,8 @@ In [Google Cloud Console](https://console.cloud.google.com/):
 
 ## Using it
 
+- **Android:** install the app from **Chrome** (⋮ → *Add to Home screen* / *Install app*). Then in WhatsApp, select Sir’s photos and voice notes (or *Export chat*), tap **Share → Riyaz Room**, and they’re imported straight away. iPhone’s Safari doesn’t support this; use ☰ → Import from WhatsApp there.
+
 - **Each week**: save Sir's notes and voice notes from WhatsApp to Files, then ☰ → **Import from WhatsApp** and select them (selecting everything again is fine; it only adds what's new). Or import the `.zip` from WhatsApp's *Export Chat → Attach Media*.
 - **Wrong match?** Open the song → *Wrong song? Change it*. A song without a recording has *Add a recording*.
 - Your matches, renamed titles and practice notes are saved to a private app-only file in your Google Drive, so they carry over to a new phone.
